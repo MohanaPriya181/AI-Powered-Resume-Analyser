@@ -1,0 +1,116 @@
+import re
+from collections import Counter
+import math
+
+# Function to get resumes and job descriptions from the user
+def get_input():
+    resumes = []
+    job_descriptions = []
+
+    print("Enter resumes (type 'done' when finished):")
+    while True:
+        resume = input("Resume: ")
+        if resume.lower() == 'done':
+            break
+        resumes.append(resume)
+
+    print("\nEnter job descriptions (type 'done' when finished):")
+    while True:
+        jd = input("Job Description: ")
+        if jd.lower() == 'done':
+            break
+        job_descriptions.append(jd)
+
+    return resumes, job_descriptions
+
+# Preprocessing function
+def preprocess_text(text):
+    text = text.lower()  # Convert text to lowercase
+    text = re.sub(r'\n', ' ', text)  # Replace newline characters with spaces
+    text = re.sub(r'\W', ' ', text)  # Remove non-word characters
+    text = re.sub(r'\s+', ' ', text)  # Replace multiple spaces with a single space
+    return text.strip()
+
+# Function to compute term frequency (TF)
+def compute_tf(text):
+    words = text.split()
+    tf = Counter(words)
+    for word in tf:
+        tf[word] /= len(words)
+    return tf
+
+# Function to compute inverse document frequency (IDF)
+def compute_idf(documents):
+    idf = Counter()
+    num_documents = len(documents)
+    for document in documents:
+        words = set(document.split())
+        for word in words:
+            idf[word] += 1
+    for word in idf:
+        idf[word] = math.log(num_documents / idf[word])
+    return idf
+
+# Function to compute TF-IDF vector
+def compute_tfidf(tf, idf):
+    tfidf = {}
+    for word, tf_value in tf.items():
+        tfidf[word] = tf_value * idf.get(word, 0)
+    return tfidf
+
+# Function to compute cosine similarity
+def cosine_similarity(vec1, vec2):
+    intersection = set(vec1.keys()) & set(vec2.keys())
+    dot_product = sum(vec1[word] * vec2[word] for word in intersection)
+    
+    magnitude1 = math.sqrt(sum(val ** 2 for val in vec1.values()))
+    magnitude2 = math.sqrt(sum(val ** 2 for val in vec2.values()))
+    
+    if not magnitude1 or not magnitude2:
+        return 0.0
+    return dot_product / (magnitude1 * magnitude2)
+
+# Main function to process and display results
+def main():
+    resumes, job_descriptions = get_input()
+
+    if not resumes or not job_descriptions:
+        print("No resumes or job descriptions provided.")
+        return
+
+    # Preprocess resumes and job descriptions
+    processed_resumes = [preprocess_text(resume) for resume in resumes]
+    processed_job_descriptions = [preprocess_text(jd) for jd in job_descriptions]
+
+    # Compute TF for resumes and job descriptions
+    resume_tfs = [compute_tf(resume) for resume in processed_resumes]
+    jd_tfs = [compute_tf(jd) for jd in processed_job_descriptions]
+
+    # Compute IDF using both resumes and job descriptions
+    all_documents = processed_resumes + processed_job_descriptions
+    idf = compute_idf(all_documents)
+
+    # Compute TF-IDF vectors for resumes and job descriptions
+    resume_tfidfs = [compute_tfidf(tf, idf) for tf in resume_tfs]
+    jd_tfidfs = [compute_tfidf(tf, idf) for tf in jd_tfs]
+
+    # Calculate similarity scores
+    similarity_scores = []
+    for resume_tfidf in resume_tfidfs:
+        scores = [cosine_similarity(resume_tfidf, jd_tfidf) for jd_tfidf in jd_tfidfs]
+        similarity_scores.append(scores)
+
+    similarity_scores = list(map(list, zip(*similarity_scores)))
+
+    # Display results
+    def display_results(scores, resumes, job_descriptions):
+        for i, jd in enumerate(job_descriptions):
+            print(f"\nJob Description {i+1}: {jd}\n")
+            ranked_resumes = sorted(enumerate(scores[i]), key=lambda x: x[1], reverse=True)
+            for rank, (resume_index, score) in enumerate(ranked_resumes, 1):
+                print(f"Rank {rank}: Resume {resume_index+1} (Score: {score:.2f})\n{resumes[resume_index]}\n")
+
+    display_results(similarity_scores, resumes, job_descriptions)
+
+if _name_ == "_main_":
+    main()
